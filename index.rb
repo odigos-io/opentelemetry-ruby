@@ -3,10 +3,18 @@
 #  - https://github.com/open-telemetry/opentelemetry-operator/blob/b4e22034a1cdc498e3f9e0cb95f7c6204972f42c/autoinstrumentation/ruby/src/autoinstrumentation.rb
 
 module OTelBundlerPatch
-  def require(*_groups)
-    super
-    require_otel
-  end
+  # The app's gems load while this method is on the call stack, and some of them
+  # take the first caller outside their own and Bundler's code as the app's main
+  # file. Sinatra does this for `app_file`: if it sees a frame from this file, a
+  # classic app's `root` and `views` point at the agent and `ruby app.rb` exits
+  # without starting the server. Defining the method under a parenthesised file
+  # name marks its frame as generated code, which Sinatra skips.
+  module_eval(<<~RUBY, '(odigos-bundler-patch)', 1)
+    def require(*_groups)
+      super
+      require_otel
+    end
+  RUBY
 
   # def require_resources
   #   additional_resource = ::OpenTelemetry::SDK::Resources::Resource.create({})
